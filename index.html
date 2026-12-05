@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Relevés de chantier</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Relevés">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="theme-color" content="#14181c">
+<style>
+@font-face{font-family:Barlow;font-weight:400;font-display:swap;src:url(barlow-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:Barlow;font-weight:500;font-display:swap;src:url(barlow-latin-500-normal.woff2) format('woff2')}
+@font-face{font-family:Barlow;font-weight:600;font-display:swap;src:url(barlow-latin-600-normal.woff2) format('woff2')}
+@font-face{font-family:Barlow;font-weight:700;font-display:swap;src:url(barlow-latin-700-normal.woff2) format('woff2')}
+@font-face{font-family:'Barlow Condensed';font-weight:600;font-display:swap;src:url(barlow-condensed-latin-600-normal.woff2) format('woff2')}
+@font-face{font-family:'Barlow Condensed';font-weight:700;font-display:swap;src:url(barlow-condensed-latin-700-normal.woff2) format('woff2')}
+/* VOICE: outil de chantier, direct, gros boutons, lisible au soleil
+   IDEA: le carnet de relevé du technicien : en-tête, chapitres par local, points numérotés
+   PICTURE: la liste des chapitres et de leurs points, temps cumulés en marge
+   COLOUR and TYPE: blanc, encre #14181c, jaune chantier #ffd400 ; Barlow / Barlow Condensed
+   LAYOUT: une colonne centrée, cartes de chapitres, fenêtres plein écran sur téléphone */
+:root{color-scheme:light dark;--bg:light-dark(#ecebe6,#0e1114);--card:light-dark(#fff,#181c20);--ink:light-dark(#14181c,#eef0f2);--mut:light-dark(#5b636b,#9aa3ab);--line:light-dark(#d9d8d1,#2b3137);--soft:light-dark(#f6f5f1,#20252a);--acc:#ffd400}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Barlow,system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.btn{min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#14181c}
+.btn.dk{background:#14181c;color:#fff;border-color:#14181c}
+.btn.dan{color:#e0362a}
+.btn.sm{min-height:36px;padding:0 10px;font-size:14px}
+.hide{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+.top{background:#14181c;color:#fff;display:flex;align-items:center;gap:10px;padding:8px 12px;flex-wrap:wrap}
+.brand{font:700 22px/1 "Barlow Condensed",sans-serif;display:flex;align-items:center;gap:8px}
+.brand i{width:26px;height:26px;border-radius:7px;background:var(--acc);display:grid;place-items:center;color:#14181c;font:700 15px "Barlow Condensed",Barlow,system-ui,sans-serif;font-style:normal}
+.proj{flex:1 1 160px;color:#cfd3d7;overflow:hidden}
+.proj b{display:block;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.proj small{font-size:13px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.top .btn{background:#252b31;border-color:#353c43;color:#fff}
+.top .btn.pri{background:var(--acc);color:#14181c;border-color:var(--acc)}
+.menu{position:relative}
+.pop{position:absolute;right:0;top:calc(100% + 6px);background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 32px #0004;padding:6px;z-index:30;min-width:250px}
+.pop button{display:block;width:100%;text-align:left;background:none;border:0;padding:11px 12px;border-radius:8px;min-height:44px}
+.pop button:hover{background:var(--soft)}
+@media (max-width:600px){.brand{display:none}.top .btn{padding:0 10px}}
+</style>
+<header class="top">
+  <div class="brand"><i>R</i>Relevés</div>
+  <div class="proj"><b id="pName">Relevé</b><small id="pSub"></small></div>
+  <button class="btn pri" id="addCh">+ Chapitre</button>
+  <button class="btn" id="expBtn">Exporter</button>
+  <div class="menu"><button class="btn" id="moreBtn">Projet ▾</button>
+    <div class="pop hide" id="morePop">
+      <button data-a="projects">Mes relevés…</button>
+      <button data-a="new">+ Nouveau relevé</button>
+      <button data-a="savej">Enregistrer le relevé (.json)</button>
+      <button data-a="loadj">Charger un relevé (.json)…</button>
+    </div></div>
+  <input type="file" id="jsonIn" accept=".json,application/json" class="hide">
+</header>
+
+<style>
+main{flex:1;overflow:auto;padding:16px 12px 90px}
+.wrap{max-width:860px;margin:0 auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:14px}
+.card h2{font:700 24px/1.1 "Barlow Condensed",Barlow,system-ui,sans-serif;margin:0 0 12px}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.f{display:flex;flex-direction:column;gap:4px;margin-bottom:12px}
+.f>span{font-size:14px;font-weight:600;color:var(--mut)}
+.f input,.f select,.f textarea{min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--soft);padding:8px 10px;font-size:16px;width:100%}
+.f textarea{min-height:76px;resize:vertical;line-height:1.4}
+.tot{display:flex;gap:18px;flex-wrap:wrap;font-size:15px;color:var(--mut);margin-top:2px}
+.tot b{color:var(--ink);font-size:18px}
+.ch{background:var(--card);border:1px solid var(--line);border-radius:16px;margin-bottom:14px;overflow:hidden}
+.chh{display:flex;align-items:center;gap:10px;padding:10px 12px;background:#14181c;color:#fff}
+.chn{width:34px;height:34px;border-radius:8px;background:var(--acc);color:#14181c;display:grid;place-items:center;font:700 18px "Barlow Condensed",Barlow,system-ui,sans-serif;flex:none}
+.chh input{flex:1;background:#252b31;border:1px solid #353c43;border-radius:9px;color:#fff;min-height:42px;padding:0 10px;font-size:16px;font-weight:600}
+.chh .t{font-size:14px;color:#cfd3d7;white-space:nowrap}
+.ib{min-width:40px;min-height:40px;border-radius:9px;border:1px solid #353c43;background:#252b31;color:#fff;font-size:16px}
+.pt{display:grid;grid-template-columns:52px minmax(0,1fr) 64px;gap:10px;align-items:start;padding:12px;border-top:1px solid var(--line);width:100%;text-align:left;background:none;border-left:0;border-right:0;border-bottom:0}
+.pt:hover{background:var(--soft)}
+.pt .n{font:700 18px "Barlow Condensed",Barlow,system-ui,sans-serif;color:var(--mut)}
+.pt b{display:block}
+.pt small{color:var(--mut);font-size:14px;display:block}
+.pt img,.pt .ph{width:64px;height:64px;border-radius:8px;object-fit:cover;background:var(--soft)}
+.chf{display:flex;gap:8px;padding:10px 12px;border-top:1px solid var(--line);flex-wrap:wrap}
+.empty{color:var(--mut);padding:14px 12px;border-top:1px solid var(--line);font-size:15px}
+.demo{background:light-dark(#fff6c2,#3a3410);border-radius:12px;padding:10px 12px;margin-bottom:14px;font-size:14px}
+@media (max-width:600px){.g2{grid-template-columns:1fr}.chh{flex-wrap:wrap}.chh input{order:9;flex:1 1 100%}.chh .t{margin-left:auto}}
+</style>
+<main><div class="wrap">
+  <div class="demo hide" id="demo">Exemple fictif pour la prise en main. Crée ton relevé avec <b>Projet → + Nouveau relevé</b>.</div>
+  <section class="card">
+    <h2>En-tête du relevé</h2>
+    <label class="f"><span>Titre (client / chantier)</span><input id="hT" placeholder="Ex. Lidéa"></label>
+    <label class="f"><span>Adresse</span><input id="hA" placeholder="N°, rue, code postal, ville"></label>
+    <label class="f"><span class="lab">Raison du relevé <button type="button" class="mic hide" data-mic="hR">Dicter</button></span><textarea id="hR" placeholder="Ex. Levée de réserves Bureau Veritas du 02/02 au 06/02"></textarea><span class="part" id="pt-hR"></span></label>
+    <div class="g2"><label class="f"><span>Relevé réalisé par</span><input id="hP" placeholder="Prénom NOM"></label><label class="f"><span>Date</span><input id="hD" type="date"></label></div>
+    <div class="tot" id="tot"></div>
+  </section>
+  <div id="chs"></div>
+  <button class="btn pri" style="width:100%" id="addCh2">+ Ajouter un chapitre (bâtiment / étage / salle)</button>
+</div></main>
+
+<style>
+.mod{position:fixed;inset:0;background:#0008;display:grid;place-items:center;z-index:50;padding:12px}
+.box{background:var(--card);border-radius:16px;width:min(680px,100%);max-height:calc(100dvh - 24px);display:flex;flex-direction:column;box-shadow:0 20px 60px #0007}
+.bh{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid var(--line)}
+.bh h3{margin:0;font:700 24px/1 "Barlow Condensed",Barlow,system-ui,sans-serif;flex:1}
+.bb{padding:14px;overflow:auto}
+.bf{display:flex;gap:8px;justify-content:flex-end;padding:12px 14px;border-top:1px solid var(--line);flex-wrap:wrap}
+.x{width:44px;height:44px;border:0;background:var(--soft);border-radius:10px;font-size:22px}
+.lab{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.mic{border:1px solid var(--line);background:var(--card);border-radius:20px;padding:2px 12px;min-height:32px;font-size:14px;font-weight:600}
+.mic.rec{background:#e0362a;color:#fff;border-color:#e0362a}
+.part{font-size:13px;color:var(--mut)}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.chips button{min-height:36px;padding:0 12px;border-radius:20px;border:1px solid var(--line);background:var(--soft);font-weight:600;font-size:14px}
+.sec{font:700 18px "Barlow Condensed",Barlow,system-ui,sans-serif;margin:16px 0 8px;display:flex;align-items:center;justify-content:space-between}
+.mat{display:grid;grid-template-columns:minmax(0,1fr) 130px 64px 72px 40px;gap:6px;margin-bottom:6px;align-items:center}
+.mat input,.mat select{min-height:42px;border:1px solid var(--line);border-radius:9px;background:var(--soft);padding:0 8px;font-size:16px;width:100%}
+.mat .rm{border:0;background:none;font-size:22px;color:var(--mut);min-height:42px}
+.math{font-size:12px;color:var(--mut);font-weight:600}
+.phs{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px}
+.ph1{position:relative;aspect-ratio:4/3;border-radius:10px;overflow:hidden;background:var(--soft)}
+.ph1 img{width:100%;height:100%;object-fit:cover;display:block}
+.ph1 div{position:absolute;inset:auto 4px 4px 4px;display:flex;gap:4px;justify-content:flex-end}
+.ph1 div button{min-width:44px;min-height:36px;border:0;border-radius:8px;background:#000b;color:#fff;font-size:13px;font-weight:600}
+.addph{aspect-ratio:4/3;border:2px dashed var(--line);border-radius:10px;display:grid;place-items:center;text-align:center;font-weight:600;color:var(--mut);font-size:14px;padding:6px;background:none}
+@media (max-width:600px){.mod{padding:0}.box{border-radius:0;max-height:100dvh;height:100dvh}.mat{grid-template-columns:minmax(0,1fr) 60px 76px 36px;padding-bottom:8px;border-bottom:1px solid var(--line)}.mat input[data-k=d]{grid-column:1/-1}.mat.mh{display:none}}
+</style>
+<div class="mod hide" id="ed"><div class="box">
+  <div class="bh"><span class="chn" id="edN" style="width:auto;padding:0 10px">1.1</span><h3 id="edT">Point</h3><button class="x" data-close aria-label="Fermer">×</button></div>
+  <div class="bb">
+    <label class="f"><span>Emplacement précis</span><input id="eP" list="dlP" placeholder="Ex. Local 058, à droite en entrant"></label>
+    <label class="f"><span class="lab">Objet de la demande <button type="button" class="mic hide" data-mic="eO">Dicter</button></span><textarea id="eO" placeholder="Ex. Prise pas à la terre sur la machine Optic Agri"></textarea><span class="part" id="pt-eO"></span></label>
+    <label class="f"><span>Temps d'exécution</span><input id="eTm" placeholder="Ex. 1/2h, 1h30, 45 min, 2 j"><span class="part" id="eTmV"></span>
+      <span class="chips" id="tmC"><button type="button" data-t="1/4h">¼ h</button><button type="button" data-t="1/2h">½ h</button><button type="button" data-t="1h">1 h</button><button type="button" data-t="2h">2 h</button><button type="button" data-t="4h">½ jour</button><button type="button" data-t="1j">1 jour</button></span></label>
+    <div class="sec">Matériel <button class="btn sm" id="mAdd">+ Ligne</button></div>
+    <div class="mat mh"><span class="math">Désignation</span><span class="math mr">Référence</span><span class="math">Qté</span><span class="math">Unité</span><span></span></div>
+    <div id="mL"></div>
+    <div class="sec">Photos</div><div class="phs" id="phL"></div>
+    <datalist id="dlP"></datalist><datalist id="dlM"></datalist><datalist id="dlR"></datalist>
+  </div>
+  <div class="bf"><button class="btn dan" id="eDel">Supprimer</button><button class="btn" id="eUp" aria-label="Monter">↑</button><button class="btn" id="eDown" aria-label="Descendre">↓</button><span style="flex:1"></span><button class="btn" id="ePrev" aria-label="Précédent">‹</button><button class="btn" id="eNext" aria-label="Suivant">›</button><button class="btn dk" data-close>Terminé</button></div>
+</div></div>
+<input type="file" id="phIn" accept="image/*" multiple class="hide">
+
+<style>
+#anC{display:block;margin:auto;touch-action:none;max-width:100%;border-radius:8px;background:#000}
+.tools{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.sw{width:36px;height:36px;border-radius:50%;border:3px solid var(--line);padding:0}
+.sw.on{border-color:var(--ink)}
+.tools .btn.on{background:#14181c;color:var(--acc)}
+.prj{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:12px;border:1px solid var(--line);border-radius:12px;margin-bottom:8px}
+.prj.cur{border-color:var(--acc);background:var(--soft)}
+.prj b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.prj small{color:var(--mut);font-size:13px}
+.prj div:last-child{display:flex;gap:6px}
+.chip{display:inline-block;font-size:12px;font-weight:700;padding:1px 7px;border-radius:20px;color:#fff;background:#1f9d55}
+</style>
+<div class="mod hide" id="an"><div class="box" style="width:min(980px,100%)">
+  <div class="bh"><h3>Annoter la photo</h3><button class="x" data-close aria-label="Fermer">×</button></div>
+  <div class="bb" id="anWrap" style="padding:10px;flex:1;min-height:0"><canvas id="anC"></canvas></div>
+  <div class="bf" style="justify-content:space-between"><div class="tools" id="anTools">
+    <button class="btn on" data-tool="arrow">Flèche</button><button class="btn" data-tool="circle">Cercle</button><button class="btn" data-tool="pen">Crayon</button>
+    <button class="sw on" data-c="#ff2a1a" style="background:#ff2a1a" aria-label="Rouge"></button><button class="sw" data-c="#ffd400" style="background:#ffd400" aria-label="Jaune"></button><button class="sw" data-c="#19c3ff" style="background:#19c3ff" aria-label="Bleu"></button>
+    <button class="btn" id="anUndo">Annuler</button></div>
+    <button class="btn pri" id="anOk">Enregistrer</button></div>
+</div></div>
+
+<div class="mod hide" id="ex"><div class="box" style="width:min(520px,100%)">
+  <div class="bh"><h3>Exporter</h3><button class="x" data-close aria-label="Fermer">×</button></div>
+  <div class="bb">
+    <label class="f" style="flex-direction:row;align-items:center;gap:10px"><input type="checkbox" id="xSum" checked style="width:22px;min-height:22px"> Tableau de synthèse (temps par point)</label>
+    <label class="f" style="flex-direction:row;align-items:center;gap:10px"><input type="checkbox" id="xMat" checked style="width:22px;min-height:22px"> Récapitulatif matériel à la fin</label>
+    <label class="f" style="flex-direction:row;align-items:center;gap:10px"><input type="checkbox" id="xPh" checked style="width:22px;min-height:22px"> Photos</label>
+    <p style="color:var(--mut);font-size:14px;margin:4px 0 0" id="xInfo"></p>
+    <p class="hide" style="color:#e0362a;font-size:14px" id="xNo">L'enregistrement de fichiers n'est pas disponible dans cette vue.</p>
+  </div>
+  <div class="bf"><button class="btn" id="xCsv">Points CSV (Excel)</button><button class="btn" id="xCsvM">Matériel CSV</button><button class="btn pri" id="xPdf">PDF du relevé</button></div>
+</div></div>
+
+<div class="mod hide" id="pl"><div class="box" style="width:min(580px,100%)">
+  <div class="bh"><h3>Mes relevés</h3><button class="x" data-close aria-label="Fermer">×</button></div>
+  <div class="bb" id="plL"></div>
+  <div class="bf"><button class="btn" data-a="loadj">Charger un .json</button><button class="btn pri" data-a="new">+ Nouveau relevé</button></div>
+</div></div>
+
+<div class="mod hide" id="ask"><div class="box" style="width:min(440px,100%)"><div class="bb"><p id="askT" style="margin:4px 0 0;font-size:17px"></p></div><div class="bf" id="askB"></div></div></div>
+<div id="toast" class="hide" style="position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#14181c;color:#fff;padding:12px 18px;border-radius:12px;z-index:90;font-weight:600;box-shadow:0 8px 24px #0005;max-width:90vw;text-align:center"></div>
+
+<script src="pdf-lib.min.js"></script>
+<script src="web.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const today=()=>{const d=new Date();return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`};
+const frD=s=>s?s.split('-').reverse().join('/'):'';
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const UNITS=['u','m','ml','lot','boîte','rouleau'];
+const num=v=>parseFloat(String(v??'').replace(',','.'))||0;
+const fq=q=>String(Math.round(q*100)/100).replace('.',',');
+const blank=()=>({id:uid(),title:'',address:'',reason:'',author:'',date:today(),chapters:[]});
+
+/* temps : « 1/2h », « 1h30 », « 45 min », « 0,5 », « 2 j » (1 j = 7 h) -> heures */
+function hrs(s){s=String(s||'').toLowerCase().replace(',','.').replace(/\s+/g,'');if(!s)return 0;let m,t=0;
+  if(m=s.match(/^(\d+)\/(\d+)(h|j|jour|jours)?$/))return (+m[1]/+m[2])*(m[3]&&m[3][0]==='j'?7:1);
+  if(m=s.match(/(\d+(?:\.\d+)?)(j|jour|jours)/)){t+=+m[1]*7;s=s.replace(m[0],'')}
+  if(m=s.match(/(\d+(?:\.\d+)?)h(\d+)?/)){t+=+m[1]+(m[2]?+m[2]/60:0);s=s.replace(m[0],'')}
+  if(m=s.match(/(\d+(?:\.\d+)?)(min|mn|m)/)){t+=+m[1]/60;s=s.replace(m[0],'')}
+  if(!t&&(m=s.match(/^(\d+(?:\.\d+)?)$/)))t=+m[1];return t}
+function fh(h){if(!h)return '0 h';const H=Math.floor(h+1e-9),M=Math.round((h-H)*60);return M===60?`${H+1} h`:H?(M?`${H} h ${pad(M)}`:`${H} h`):`${M} min`}
+
+let P=null,IDX=[],DL=null,DIC=null,cur=null;
+
+/* ---------- stockage ---------- */
+const idb=()=>new Promise((res,rej)=>{const r=indexedDB.open('releves-chantier',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
+async function put(k,v){const d=await idb();return new Promise((res,rej)=>{const t=d.transaction('kv','readwrite');t.objectStore('kv').put(v,k);t.oncomplete=res;t.onerror=()=>rej(t.error)})}
+async function get(k){const d=await idb();return new Promise((res,rej)=>{const q=d.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)})}
+async function del(k){const d=await idb();return new Promise((res,rej)=>{const t=d.transaction('kv','readwrite');t.objectStore('kv').delete(k);t.oncomplete=res;t.onerror=()=>rej(t.error)})}
+const allPts=p=>p.chapters.flatMap(c=>c.points);
+const entry=p=>({id:p.id,title:p.title,address:p.address,date:p.date,n:allPts(p).length,h:allPts(p).reduce((a,x)=>a+hrs(x.time),0),updated:p.updated||Date.now(),demo:!!p.demo});
+let sT;async function saveNow(){clearTimeout(sT);try{P.updated=Date.now();await put('proj:'+P.id,P);const e=entry(P),i=IDX.findIndex(x=>x.id===P.id);if(i<0)IDX.unshift(e);else IDX[i]=e;await put('index',IDX);await put('cur',P.id)}catch(e){toast('Sauvegarde locale impossible — pense à « Enregistrer le relevé »')}}
+function save(){clearTimeout(sT);sT=setTimeout(saveNow,350)}
+async function delProj(id){try{await del('proj:'+id)}catch(e){}IDX=IDX.filter(x=>x.id!==id);try{await put('index',IDX)}catch(e){}}
+function migrate(p){p.chapters=p.chapters||[];p.chapters.forEach(c=>{c.id=c.id||uid();c.points=c.points||[];c.points.forEach(x=>{x.id=x.id||uid();x.mat=x.mat||[];x.photos=x.photos||[]})});return p}
+async function switchTo(p){if(P&&P.chapters&&P.id!=='_')await saveNow();P=migrate(p);if(!P.id)P.id=uid();cur=null;await saveNow();render()}
+
+/* ---------- UI de base ---------- */
+let tT;function toast(m){const t=$('#toast');t.textContent=m;t.classList.remove('hide');clearTimeout(tT);tT=setTimeout(()=>t.classList.add('hide'),3400)}
+function ask(msg,btns){return new Promise(res=>{$('#askT').textContent=msg;const b=$('#askB');b.innerHTML=btns.map((x,i)=>`<button class="btn ${i===btns.length-1?'pri':''}" data-i="${i}">${esc(x)}</button>`).join('');$('#ask').classList.remove('hide');b.onclick=e=>{const i=e.target.closest('button')?.dataset.i;if(i==null)return;$('#ask').classList.add('hide');res(+i)}})}
+const show=id=>$(id).classList.remove('hide'),hide=id=>$(id).classList.add('hide');
+document.addEventListener('click',e=>{const c=e.target.closest('[data-close]');if(c){const m=c.closest('.mod');m.classList.add('hide');if(m.id==='ed'){stopMic();cur=null;renderChapters()}}
+  if(!e.target.closest('.menu'))$('#morePop').classList.add('hide')});
+
+/* ---------- en-tête ---------- */
+const HF={hT:'title',hA:'address',hR:'reason',hP:'author',hD:'date'};
+Object.keys(HF).forEach(id=>$('#'+id).addEventListener('input',e=>{P[HF[id]]=e.target.value;P.demo=false;head();save()}));
+function head(){$('#pName').textContent=P.title||'Relevé sans titre';$('#pSub').textContent=[P.address,frD(P.date),P.author].filter(Boolean).join(' · ')||'Renseigne l\'en-tête ci-dessous';
+  const pts=allPts(P),h=pts.reduce((a,x)=>a+hrs(x.time),0);
+  $('#tot').innerHTML=`<span>Chapitres <b>${P.chapters.length}</b></span><span>Points <b>${pts.length}</b></span><span>Temps total <b>${fh(h)}</b></span><span>Photos <b>${pts.reduce((a,x)=>a+x.photos.length,0)}</b></span>`;
+  $('#demo').classList.toggle('hide',!P.demo)}
+function render(){Object.keys(HF).forEach(id=>$('#'+id).value=P[HF[id]]||'');head();renderChapters()}
+
+/* ---------- chapitres ---------- */
+function renderChapters(){
+  $('#chs').innerHTML=P.chapters.map((c,ci)=>{const h=c.points.reduce((a,x)=>a+hrs(x.time),0);
+    return `<section class="ch" data-c="${c.id}"><div class="chh"><span class="chn">${ci+1}</span><input data-cn value="${esc(c.name)}" placeholder="Bâtiment A – RDC – Salle 058" list="dlC" aria-label="Nom du chapitre"><span class="t">${fh(h)}</span><button class="ib" data-cup aria-label="Monter">↑</button><button class="ib" data-cdown aria-label="Descendre">↓</button><button class="ib" data-cdel aria-label="Supprimer le chapitre">×</button></div>`
+    +(c.points.length?c.points.map((x,pi)=>`<button class="pt" data-p="${x.id}"><span class="n">${ci+1}.${pi+1}</span><div><b>${esc(x.obj||'Objet à préciser')}</b><small>${esc([x.place,x.time?'⏱ '+fh(hrs(x.time)):'',x.mat.filter(m=>m.d).length?x.mat.filter(m=>m.d).length+' matériel'+(x.mat.filter(m=>m.d).length>1?'s':''):'',x.photos.length?x.photos.length+' photo'+(x.photos.length>1?'s':''):''].filter(Boolean).join(' · '))}</small></div>${x.photos[0]?`<img src="${x.photos[0]}" alt="">`:'<span class="ph"></span>'}</button>`).join(''):'<div class="empty">Aucun point dans ce chapitre.</div>')
+    +`<div class="chf"><button class="btn pri" data-padd>+ Point</button></div></section>`}).join('')||'<div class="card" style="color:var(--mut)">Aucun chapitre. Ajoute un chapitre par bâtiment, étage ou salle, puis les points à relever dedans.</div>';
+  const names=[...new Set(P.chapters.map(c=>c.name).filter(Boolean))];
+  if(!$('#dlC')){const d=document.createElement('datalist');d.id='dlC';document.body.append(d)}
+  $('#dlC').innerHTML=names.map(n=>`<option value="${esc(n)}">`).join('');head()}
+const C=id=>P.chapters.find(c=>c.id===id);
+function addChapter(){const last=P.chapters.at(-1);P.chapters.push({id:uid(),name:'',points:[]});P.demo=false;save();renderChapters();
+  const ins=$$('[data-cn]');const i=ins.at(-1);if(i){i.focus();i.scrollIntoView({block:'center',behavior:'smooth'})}}
+$('#addCh').onclick=addChapter;$('#addCh2').onclick=addChapter;
+$('#chs').addEventListener('input',e=>{if(e.target.matches('[data-cn]')){C(e.target.closest('.ch').dataset.c).name=e.target.value;save()}});
+$('#chs').addEventListener('click',async e=>{const ch=e.target.closest('.ch');if(!ch)return;const c=C(ch.dataset.c),i=P.chapters.indexOf(c);
+  if(e.target.closest('[data-padd]')){const last=c.points.at(-1)||{};const x={id:uid(),place:last.place||'',obj:'',time:'',mat:[],photos:[]};c.points.push(x);save();renderChapters();openEd(x.id)}
+  else if(e.target.closest('[data-cup]')&&i>0){P.chapters.splice(i,1);P.chapters.splice(i-1,0,c);save();renderChapters()}
+  else if(e.target.closest('[data-cdown]')&&i<P.chapters.length-1){P.chapters.splice(i,1);P.chapters.splice(i+1,0,c);save();renderChapters()}
+  else if(e.target.closest('[data-cdel]')){if(c.points.length&&await ask(`Supprimer le chapitre ${i+1} et ses ${c.points.length} point(s), photos comprises ?`,['Annuler','Supprimer'])!==1)return;P.chapters.splice(i,1);save();renderChapters()}
+  else{const p=e.target.closest('[data-p]');if(p)openEd(p.dataset.p)}});
+
+/* ---------- point ---------- */
+const findP=id=>{for(const c of P.chapters){const x=c.points.find(p=>p.id===id);if(x)return{c,x}}return null};
+function openEd(id){const f=findP(id);if(!f)return;cur=id;const ci=P.chapters.indexOf(f.c),pi=f.c.points.indexOf(f.x);
+  $('#edN').textContent=`${ci+1}.${pi+1}`;$('#edT').textContent=f.c.name||`Chapitre ${ci+1}`;
+  $('#eP').value=f.x.place;$('#eO').value=f.x.obj;$('#eTm').value=f.x.time;tmV();
+  const all=allPts(P);$('#dlP').innerHTML=[...new Set(all.map(x=>x.place).filter(Boolean))].map(t=>`<option value="${esc(t)}">`).join('');
+  $('#dlM').innerHTML=[...new Set(all.flatMap(x=>x.mat.map(m=>m.d)).filter(Boolean))].map(t=>`<option value="${esc(t)}">`).join('');
+  $('#dlR').innerHTML=[...new Set(all.flatMap(x=>x.mat.map(m=>m.r)).filter(Boolean))].map(t=>`<option value="${esc(t)}">`).join('');
+  mats();phs();show('#ed')}
+const X=()=>findP(cur)?.x;
+function tmV(){const v=$('#eTm').value;$('#eTmV').textContent=v?(hrs(v)?'= '+fh(hrs(v)):'Format non reconnu (ex. 1/2h, 1h30, 45 min, 2 j)'):''}
+$('#eP').addEventListener('input',e=>{X().place=e.target.value;save()});
+$('#eO').addEventListener('input',e=>{X().obj=e.target.value;save()});
+$('#eTm').addEventListener('input',e=>{X().time=e.target.value;tmV();save()});
+$('#tmC').onclick=e=>{const t=e.target.closest('[data-t]');if(!t)return;$('#eTm').value=t.dataset.t;X().time=t.dataset.t;tmV();save()};
+$('#eDel').onclick=async()=>{const f=findP(cur);if(await ask('Supprimer ce point (photos et matériel compris) ?',['Annuler','Supprimer'])!==1)return;f.c.points.splice(f.c.points.indexOf(f.x),1);cur=null;hide('#ed');save();renderChapters()};
+function movePt(d){const f=findP(cur),L=f.c.points,i=L.indexOf(f.x),j=i+d;if(j<0||j>=L.length)return;L.splice(i,1);L.splice(j,0,f.x);save();openEd(cur)}
+$('#eUp').onclick=()=>movePt(-1);$('#eDown').onclick=()=>movePt(1);
+function stepPt(d){const L=allPts(P),i=L.findIndex(x=>x.id===cur),n=L[i+d];if(n)openEd(n.id)}
+$('#ePrev').onclick=()=>stepPt(-1);$('#eNext').onclick=()=>stepPt(1);
+
+/* matériel */
+function mats(){const x=X();$('#mL').innerHTML=x.mat.map((m,i)=>`<div class="mat" data-i="${i}"><input data-k="d" list="dlM" placeholder="Ex. Prise de courant 2P+T blanc" value="${esc(m.d)}"><input class="mr" data-k="r" list="dlR" placeholder="Réf. (si dispo)" value="${esc(m.r)}"><input data-k="q" inputmode="decimal" placeholder="Qté" value="${esc(m.q)}"><select data-k="u">${UNITS.map(u=>`<option ${u===m.u?'selected':''}>${u}</option>`).join('')}</select><button class="rm" data-rm="${i}" aria-label="Retirer">×</button></div>`).join('')||'<p class="part" style="margin:0 0 6px">Aucun matériel.</p>'}
+$('#mAdd').onclick=()=>{X().mat.push({d:'',r:'',q:'1',u:'u'});mats();save();$$('#mL input[data-k="d"]').at(-1)?.focus()};
+$('#mL').addEventListener('input',e=>{const r=e.target.closest('.mat');if(!r)return;X().mat[+r.dataset.i][e.target.dataset.k]=e.target.value;
+  if(e.target.dataset.k==='d'&&!X().mat[+r.dataset.i].r){const known=allPts(P).flatMap(x=>x.mat).find(m=>m.d===e.target.value&&m.r);if(known){X().mat[+r.dataset.i].r=known.r;r.querySelector('[data-k="r"]').value=known.r}}save()});
+$('#mL').addEventListener('click',e=>{const b=e.target.closest('[data-rm]');if(!b)return;X().mat.splice(+b.dataset.rm,1);mats();save()});
+
+/* photos */
+function phs(){const x=X();$('#phL').innerHTML=x.photos.map((s,i)=>`<div class="ph1"><img src="${s}" alt="Photo ${i+1}"><div><button data-an="${i}">Annoter</button><button data-rp="${i}" aria-label="Supprimer">×</button></div></div>`).join('')+'<button class="addph" data-addph>+ Photo<br><small>appareil ou galerie</small></button>'}
+$('#phL').addEventListener('click',async e=>{if(e.target.closest('[data-addph]')){$('#phIn').value='';$('#phIn').click()}
+  const r=e.target.closest('[data-rp]');if(r&&await ask('Supprimer cette photo ?',['Annuler','Supprimer'])===1){X().photos.splice(+r.dataset.rp,1);phs();save()}
+  const a=e.target.closest('[data-an]');if(a)openAn(+a.dataset.an)});
+async function compress(file){let src;try{src=await createImageBitmap(file,{imageOrientation:'from-image'})}catch(e){src=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=URL.createObjectURL(file)})}
+  const w=src.width,h=src.height,k=Math.min(1,1600/Math.max(w,h)),c=document.createElement('canvas');c.width=Math.round(w*k);c.height=Math.round(h*k);c.getContext('2d').drawImage(src,0,0,c.width,c.height);return c.toDataURL('image/jpeg',.74)}
+$('#phIn').onchange=async e=>{const x=X();if(!x)return;toast('Ajout des photos…');for(const f of e.target.files){try{x.photos.push(await compress(f))}catch(err){toast('Photo illisible : '+f.name)}}phs();save();renderChapters()};
+
+/* annotation */
+let AN=null;
+function openAn(i){const img=new Image();img.onload=()=>{AN={i,img,strokes:[],tool:AN?.tool||'arrow',col:AN?.col||'#ff2a1a',cur:null};show('#an');fitAn()};img.src=X().photos[i]}
+function fitAn(){const c=$('#anC'),wr=$('#anWrap'),im=AN.img,k=Math.min((wr.clientWidth-20)/im.width,Math.max(200,innerHeight-190)/im.height,1.5);c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);drawAn(c.getContext('2d'),c.width,c.height)}
+function stroke(ctx,s,w,h){const lw=Math.max(w,h)*.008;ctx.strokeStyle=s.c;ctx.lineWidth=lw;ctx.lineCap='round';ctx.lineJoin='round';ctx.shadowColor='#0009';ctx.shadowBlur=lw;const p=s.pts.map(([x,y])=>[x*w,y*h]);ctx.beginPath();
+  if(s.t==='pen')p.forEach(([x,y],j)=>j?ctx.lineTo(x,y):ctx.moveTo(x,y));
+  else if(p.length>1){const [a,b]=[p[0],p.at(-1)];if(s.t==='arrow'){const an=Math.atan2(b[1]-a[1],b[0]-a[0]),L=lw*5;ctx.moveTo(...a);ctx.lineTo(...b);ctx.moveTo(b[0]-L*Math.cos(an-.45),b[1]-L*Math.sin(an-.45));ctx.lineTo(...b);ctx.lineTo(b[0]-L*Math.cos(an+.45),b[1]-L*Math.sin(an+.45))}
+    else ctx.ellipse((a[0]+b[0])/2,(a[1]+b[1])/2,Math.abs(b[0]-a[0])/2+1,Math.abs(b[1]-a[1])/2+1,0,0,Math.PI*2)}
+  ctx.stroke();ctx.shadowBlur=0}
+function drawAn(ctx,w,h){ctx.drawImage(AN.img,0,0,w,h);[...AN.strokes,AN.cur].filter(Boolean).forEach(s=>stroke(ctx,s,w,h))}
+const anC=$('#anC'),ptc=e=>{const b=anC.getBoundingClientRect();return[(e.clientX-b.left)/b.width,(e.clientY-b.top)/b.height]};
+anC.addEventListener('pointerdown',e=>{anC.setPointerCapture(e.pointerId);AN.cur={t:AN.tool,c:AN.col,pts:[ptc(e)]}});
+anC.addEventListener('pointermove',e=>{if(!AN?.cur)return;if(AN.tool==='pen')AN.cur.pts.push(ptc(e));else AN.cur.pts[1]=ptc(e);drawAn(anC.getContext('2d'),anC.width,anC.height)});
+anC.addEventListener('pointerup',()=>{if(AN?.cur&&AN.cur.pts.length>1)AN.strokes.push(AN.cur);if(AN)AN.cur=null;drawAn(anC.getContext('2d'),anC.width,anC.height)});
+$('#anTools').onclick=e=>{const t=e.target.closest('[data-tool]'),c=e.target.closest('[data-c]');if(t){AN.tool=t.dataset.tool;$$('[data-tool]').forEach(b=>b.classList.toggle('on',b===t))}if(c){AN.col=c.dataset.c;$$('[data-c]').forEach(b=>b.classList.toggle('on',b===c))}};
+$('#anUndo').onclick=()=>{AN.strokes.pop();drawAn(anC.getContext('2d'),anC.width,anC.height)};
+$('#anOk').onclick=()=>{const c=document.createElement('canvas');c.width=AN.img.width;c.height=AN.img.height;drawAn(c.getContext('2d'),c.width,c.height);X().photos[AN.i]=c.toDataURL('image/jpeg',.8);hide('#an');phs();save();renderChapters()};
+
+/* dictée */
+let micT=null;function stopMic(){if(DIC&&micT)DIC.stop().catch(()=>{})}
+document.addEventListener('click',e=>{const m=e.target.closest('[data-mic]');if(!m||!DIC)return;e.preventDefault();if(micT){const same=micT===m.dataset.mic;DIC.stop().catch(()=>{});if(same)return}
+  micT=m.dataset.mic;micBtns();DIC.start().catch(err=>{if((err?.code||err?.message)==='not_granted'){$$('[data-mic]').forEach(b=>b.classList.add('hide'));toast('Dictée refusée — saisie clavier')}micT=null;micBtns()})});
+function micBtns(){$$('[data-mic]').forEach(b=>{const on=b.dataset.mic===micT;b.classList.toggle('rec',on);b.textContent=on?'Stop':'Dicter'})}
+
+/* ---------- projets ---------- */
+function renderProjects(){if(P&&P.chapters){const i=IDX.findIndex(x=>x.id===P.id);if(i>=0)IDX[i]=entry(P)}
+  $('#plL').innerHTML=[...IDX].sort((a,b)=>b.updated-a.updated).map(x=>`<div class="prj ${x.id===P.id?'cur':''}"><div><b>${esc(x.title||'Relevé sans titre')}</b><small>${esc([x.address,frD(x.date),x.n+' point'+(x.n>1?'s':''),fh(x.h)].filter(Boolean).join(' · '))}</small></div><div>${x.id===P.id?'<span class="chip" style="align-self:center">Ouvert</span>':`<button class="btn sm" data-op="${x.id}">Ouvrir</button>`}<button class="btn sm dan" data-dp="${x.id}">Supprimer</button></div></div>`).join('')||'<p class="part">Aucun relevé.</p>'}
+$('#plL').addEventListener('click',async e=>{const o=e.target.closest('[data-op]'),d=e.target.closest('[data-dp]');
+  if(o){hide('#pl');let p=null;try{p=await get('proj:'+o.dataset.op)}catch(err){}if(p)await switchTo(p);else{toast('Relevé introuvable');await delProj(o.dataset.op)}}
+  if(d){const id=d.dataset.dp,x=IDX.find(v=>v.id===id);if(await ask(`Supprimer définitivement « ${x?.title||'Relevé sans titre'} » (${x?.n||0} points, photos comprises) ?`,['Annuler','Supprimer'])!==1)return;
+    await delProj(id);if(id===P.id){P={id:'_'};let nx=null;if(IDX.length)try{nx=await get('proj:'+IDX[0].id)}catch(err){}await switchTo(nx||blank())}renderProjects();toast('Relevé supprimé')}});
+const b64=buf=>{const u=new Uint8Array(buf);let s='';for(let i=0;i<u.length;i+=0x8000)s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(s)};
+const slug=s=>(s||'releve').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^\w-]+/g,'_').replace(/_+/g,'_').slice(0,50);
+async function act(a){$('#morePop').classList.add('hide');
+  if(a==='projects'){renderProjects();show('#pl')}
+  if(a==='new'){hide('#pl');const p=blank();if(P.demo){await delProj(P.id);P={id:'_'}}await switchTo(p);$('#hT').focus()}
+  if(a==='loadj'){$('#jsonIn').value='';$('#jsonIn').click()}
+  if(a==='savej')await dl(`Releve_${slug(P.title)}_${P.date||today()}.json`,JSON.stringify({app:'releves-chantier',v:1,...P}))}
+document.addEventListener('click',e=>{const a=e.target.closest('[data-a]');if(a)act(a.dataset.a)});
+$('#moreBtn').onclick=()=>$('#morePop').classList.toggle('hide');
+$('#jsonIn').onchange=async e=>{const f=e.target.files[0];if(!f)return;let d;
+  try{d=JSON.parse((await f.text()).replace(/^﻿/,''))}catch(err){return toast('Fichier illisible : '+(err.message||err))}
+  if(!d||!Array.isArray(d.chapters))return toast("Ce fichier n'est pas un relevé");
+  delete d.app;delete d.v;d.id=uid();d.demo=false;if(IDX.some(x=>x.title===d.title))d.title=(d.title||'Relevé')+' (copie)';hide('#pl');await switchTo(d);toast('Relevé chargé : '+allPts(P).length+' points')};
+
+/* ---------- export ---------- */
+async function dl(name,data){if(!DL){toast('Export indisponible dans cette vue');return false}
+  try{await DL.save({filename:name,data});toast('Fichier exporté');return true}catch(e){const c=e?.code;toast(c==='declined'?'Export annulé':c==='host_unavailable'?"Ouvre la page dans un navigateur pour enregistrer":c==='rate_limited'?'Patiente quelques secondes et réessaie':'Export impossible ('+(c||e?.message||'erreur')+')');return false}}
+function matSum(){const m=new Map();P.chapters.forEach((c,ci)=>c.points.forEach((x,pi)=>x.mat.forEach(t=>{if(!t.d.trim())return;const k=(t.d.trim()+'|'+t.r.trim()+'|'+t.u).toLowerCase();const o=m.get(k)||{d:t.d.trim(),r:t.r.trim(),u:t.u,q:0,f:[]};o.q+=num(t.q);const n=`${ci+1}.${pi+1}`;if(!o.f.includes(n))o.f.push(n);m.set(k,o)})));return[...m.values()].sort((a,b)=>a.d.localeCompare(b.d,'fr'))}
+$('#expBtn').onclick=()=>{const pts=allPts(P);$('#xInfo').textContent=`${P.chapters.length} chapitre(s) · ${pts.length} point(s) · ${fh(pts.reduce((a,x)=>a+hrs(x.time),0))} · ${pts.reduce((a,x)=>a+x.photos.length,0)} photo(s)`;
+  $('#xNo').classList.toggle('hide',!!DL);$$('#ex .bf .btn').forEach(b=>b.disabled=!DL);show('#ex')};
+const csvq=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+const csv=rows=>'﻿'+rows.map(r=>r.map(csvq).join(';')).join('\r\n');
+$('#xCsv').onclick=()=>{const rows=[['Chapitre','N°','Emplacement','Objet','Temps saisi','Temps (h)','Désignation matériel','Référence','Qté','Unité','Photos']];
+  P.chapters.forEach((c,ci)=>c.points.forEach((x,pi)=>{const base=[`${ci+1} ${c.name}`,`${ci+1}.${pi+1}`,x.place,x.obj,x.time,fq(hrs(x.time))];const ms=x.mat.filter(m=>m.d.trim());
+    if(!ms.length)rows.push([...base,'','','','',x.photos.length]);else ms.forEach((m,k)=>rows.push([...(k?['','','','','','']:base),m.d,m.r,fq(num(m.q)),m.u,k?'':x.photos.length]))}));
+  dl(`Releve_${slug(P.title)}_${P.date||today()}.csv`,csv(rows))};
+$('#xCsvM').onclick=()=>dl(`Materiel_${slug(P.title)}_${P.date||today()}.csv`,csv([['Désignation','Référence','Quantité','Unité','Points'],...matSum().map(m=>[m.d,m.r,fq(m.q),m.u,m.f.join(', ')])]));
+$('#xPdf').onclick=async()=>{const b=$('#xPdf');b.disabled=true;b.textContent='Génération…';
+  try{await dl(`Releve_${slug(P.title)}_${P.date||today()}.pdf`,await buildPdf({sum:$('#xSum').checked,mat:$('#xMat').checked,ph:$('#xPh').checked}))}catch(e){console.error(e);toast('Erreur PDF : '+(e.message||e))}
+  finally{b.disabled=false;b.textContent='PDF du relevé'}};
+
+async function buildPdf(o){
+  const {PDFDocument,StandardFonts,rgb}=PDFLib;
+  const hex=h=>rgb(parseInt(h.slice(1,3),16)/255,parseInt(h.slice(3,5),16)/255,parseInt(h.slice(5,7),16)/255);
+  const INK=hex('#14181c'),MUT=hex('#5b636b'),LINE=hex('#d9d8d1'),YEL=hex('#ffd400'),WHITE=rgb(1,1,1),SOFT=hex('#f2f1ed');
+  const doc=await PDFDocument.create(),F=await doc.embedFont(StandardFonts.Helvetica),B=await doc.embedFont(StandardFonts.HelveticaBold);
+  const okC={};const clean=s=>[...String(s??'').replace(/[‘’]/g,"'").replace(/[“”]/g,'"').replace(/…/g,'...').replace(/[–—]/g,'-').replace(/[\t\r]/g,' ')].map(ch=>{if(ch==='\n')return ch;if(!(ch in okC)){try{F.encodeText(ch);okC[ch]=true}catch(e){okC[ch]=false}}return okC[ch]?ch:'?'}).join('');
+  const fit=(s,f,z,w)=>{s=clean(s).replace(/\n/g,' ');if(f.widthOfTextAtSize(s,z)<=w)return s;while(s&&f.widthOfTextAtSize(s+'...',z)>w)s=s.slice(0,-1);return s+'...'};
+  const wrap=(s,f,z,w)=>{const out=[];clean(s).split('\n').forEach(par=>{let line='';par.split(/ +/).forEach(wd=>{const t=line?line+' '+wd:wd;if(f.widthOfTextAtSize(t,z)<=w)line=t;else{if(line)out.push(line);line=wd;while(f.widthOfTextAtSize(line,z)>w){let k=line.length;while(k>1&&f.widthOfTextAtSize(line.slice(0,k),z)>w)k--;out.push(line.slice(0,k));line=line.slice(k)}}});out.push(line)});return out};
+  const A4=[595.28,841.89],M=40,CW=A4[0]-2*M;let pg,y;
+  const newPage=()=>{pg=doc.addPage(A4);y=A4[1]-M};
+  const need=h=>{if(y-h<M+24)newPage()};
+  const table=(cols,rows,bold)=>{const th=()=>{let x=M;pg.drawRectangle({x:M,y:y-5,width:CW,height:19,color:hex('#ecebe6')});cols.forEach(([h,w,r])=>{pg.drawText(h,{x:r?x+w-4-B.widthOfTextAtSize(h,9):x+4,y,size:9,font:B,color:INK});x+=w});y-=20};
+    th();rows.forEach((v,ri)=>{if(y<M+30){newPage();th()}let x=M;const bb=bold&&bold(ri);if(bb)pg.drawRectangle({x:M,y:y-6,width:CW,height:18,color:hex('#fff6c2')});
+      cols.forEach(([h,w,r],j)=>{const f=bb||j===0?B:F,t=fit(v[j],f,9,w-8);pg.drawText(t,{x:r?x+w-4-f.widthOfTextAtSize(t,9):x+4,y,size:9,font:f,color:INK});x+=w});
+      pg.drawLine({start:{x:M,y:y-6},end:{x:M+CW,y:y-6},thickness:.5,color:LINE});y-=18})};
+  const pts=allPts(P),total=pts.reduce((a,x)=>a+hrs(x.time),0);
+
+  /* en-tête */
+  newPage();
+  pg.drawRectangle({x:0,y:A4[1]-118,width:A4[0],height:118,color:INK});pg.drawRectangle({x:M,y:A4[1]-74,width:8,height:36,color:YEL});
+  pg.drawText('RELEVÉ DE CHANTIER',{x:M+18,y:A4[1]-34,size:10,font:B,color:YEL});
+  pg.drawText(fit(P.title||'Relevé',B,24,CW-20),{x:M+18,y:A4[1]-64,size:24,font:B,color:WHITE});
+  pg.drawText(fit(P.address,F,11,CW-20),{x:M+18,y:A4[1]-84,size:11,font:F,color:hex('#cfd3d7')});
+  pg.drawText(fit(['Relevé par '+(P.author||'-'),'le '+(frD(P.date)||frD(today()))].join('  ·  '),F,10,CW-20),{x:M+18,y:A4[1]-102,size:10,font:F,color:hex('#cfd3d7')});
+  y=A4[1]-146;
+  if(P.reason){pg.drawText('Raison du relevé',{x:M,y,size:10,font:B,color:INK});y-=16;wrap(P.reason,F,11,CW).forEach(l=>{need(15);pg.drawText(l,{x:M,y,size:11,font:F,color:INK});y-=15});y-=10}
+  const box=(label,val,x)=>{pg.drawRectangle({x,y:y-40,width:(CW-24)/4,height:46,color:SOFT});pg.drawText(label,{x:x+10,y:y-8,size:8,font:F,color:MUT});pg.drawText(val,{x:x+10,y:y-30,size:16,font:B,color:INK})};
+  const bw=(CW-24)/4;box('Chapitres',String(P.chapters.length),M);box('Points',String(pts.length),M+bw+8);box('Temps total',fh(total),M+2*(bw+8));box('Photos',String(pts.reduce((a,x)=>a+x.photos.length,0)),M+3*(bw+8));y-=64;
+  if(o.sum&&pts.length){pg.drawText('Synthèse',{x:M,y,size:13,font:B,color:INK});y-=20;const rows=[],bold=new Set();
+    P.chapters.forEach((c,ci)=>{bold.add(rows.length);rows.push([String(ci+1),c.name||'Chapitre '+(ci+1),'',fh(c.points.reduce((a,x)=>a+hrs(x.time),0))]);
+      c.points.forEach((x,pi)=>rows.push([`${ci+1}.${pi+1}`,x.obj||'-',x.place||'',x.time?fh(hrs(x.time)):'-']))});
+    rows.push(['','TOTAL','',fh(total)]);bold.add(rows.length-1);
+    table([['N°',40],['Objet',260],['Emplacement',135],['Temps',80,1]],rows,i=>bold.has(i));y-=10}
+
+  /* chapitres */
+  const embed=async s=>{try{return await doc.embedJpg(s)}catch(e){try{return await doc.embedPng(s)}catch(e2){return null}}};
+  for(const [ci,c] of P.chapters.entries()){
+    if(ci===0||y<A4[1]*.42)newPage();else y-=14;
+    pg.drawRectangle({x:M,y:y-36,width:CW,height:36,color:INK});pg.drawRectangle({x:M,y:y-36,width:36,height:36,color:YEL});
+    pg.drawText(String(ci+1),{x:M+18-B.widthOfTextAtSize(String(ci+1),18)/2,y:y-25,size:18,font:B,color:INK});
+    pg.drawText(fit(c.name||'Chapitre '+(ci+1),B,15,CW-140),{x:M+48,y:y-24,size:15,font:B,color:WHITE});
+    const ct=fh(c.points.reduce((a,x)=>a+hrs(x.time),0));pg.drawText(ct,{x:M+CW-12-B.widthOfTextAtSize(ct,12),y:y-23,size:12,font:B,color:YEL});y-=54;
+    if(!c.points.length){pg.drawText('Aucun point relevé.',{x:M,y,size:11,font:F,color:MUT});continue}
+    for(const [pi,x] of c.points.entries()){
+      const objL=wrap(x.obj||'-',B,12,CW-70);need(objL.length*16+60);
+      pg.drawText(`${ci+1}.${pi+1}`,{x:M,y,size:12,font:B,color:MUT});objL.forEach((l,i)=>{pg.drawText(l,{x:M+46,y:y-i*16,size:12,font:B,color:INK})});y-=objL.length*16+4;
+      const meta=[['Emplacement',x.place||'-'],['Temps d\'exécution',x.time?(hrs(x.time)?fh(hrs(x.time)):x.time):'-']];
+      meta.forEach(([l,v])=>{need(16);pg.drawText(l+' :',{x:M+46,y,size:10,font:F,color:MUT});pg.drawText(fit(v,F,10.5,CW-170),{x:M+150,y,size:10.5,font:F,color:INK});y-=15});y-=4;
+      const ms=x.mat.filter(m=>m.d.trim());
+      if(ms.length){need(60);table([['Matériel',250],['Référence',150],['Qté',55,1],['Unité',60]],ms.map(m=>[m.d,m.r||'-',fq(num(m.q)),m.u]));y-=6}
+      if(o.ph&&x.photos.length){const gw=(CW-12)/2,gh=gw*1.05;
+        for(let i=0;i<x.photos.length;i+=2){need(gh+16);
+          for(let j=0;j<2&&i+j<x.photos.length;j++){const im=await embed(x.photos[i+j]);if(!im)continue;const px=M+j*(gw+12),k=Math.min(gw/im.width,gh/im.height),w=im.width*k,h=im.height*k;
+            pg.drawRectangle({x:px,y:y-gh,width:gw,height:gh,color:SOFT});pg.drawImage(im,{x:px+(gw-w)/2,y:y-gh+(gh-h)/2,width:w,height:h})}
+          y-=gh+12}}
+      y-=8;need(14);pg.drawLine({start:{x:M,y:y+6},end:{x:M+CW,y:y+6},thickness:.6,color:LINE});y-=10}}
+
+  /* matériel */
+  const ms=matSum();
+  if(o.mat&&ms.length){newPage();pg.drawRectangle({x:M,y:y-36,width:CW,height:36,color:INK});pg.drawRectangle({x:M,y:y-36,width:8,height:36,color:YEL});
+    pg.drawText('Récapitulatif matériel',{x:M+18,y:y-24,size:15,font:B,color:WHITE});y-=56;
+    table([['Désignation',210],['Référence',120],['Qté',45,1],['Unité',45],['Points',95]],ms.map(m=>[m.d,m.r||'-',fq(m.q),m.u,m.f.join(', ')]));
+    y-=10;need(20);pg.drawText(`Temps total d'exécution : ${fh(total)}`,{x:M,y,size:12,font:B,color:INK})}
+
+  /* pied de page */
+  const pages=doc.getPages(),N=pages.length;pages.forEach((p,i)=>{p.drawText(fit(`${P.title||'Relevé de chantier'} — ${frD(P.date)||frD(today())}`,F,8,CW-60),{x:M,y:18,size:8,font:F,color:MUT});const s=`${i+1} / ${N}`;p.drawText(s,{x:A4[0]-M-F.widthOfTextAtSize(s,8),y:18,size:8,font:F,color:MUT})});
+  return await doc.save()}
+
+/* ---------- exemple ---------- */
+function demo(){const p=blank();Object.assign(p,{demo:true,title:'Lidéa (exemple)',address:'Adresse du site',reason:'Levée de réserves Bureau Veritas du 02/02 au 06/02/26',author:'Clément ALIX'});
+  p.chapters=[{id:uid(),name:'Bâtiment A – RDC – Local 058',points:[{id:uid(),place:'Local 058, à droite en entrant',obj:'Prise pas à la terre sur la machine Optic Agri',time:'1/2h',mat:[{d:'Alréa - prise de courant 2P+T complète, blanc polaire',r:'ALB62272P',q:'1',u:'u'}],photos:[]},
+    {id:uid(),place:'Local 058, tableau',obj:'Repérage des départs à compléter',time:'1h',mat:[{d:'Étiquettes de repérage',r:'',q:'20',u:'u'}],photos:[]}]},
+    {id:uid(),name:'Bâtiment A – R+1 – Bureau 112',points:[{id:uid(),place:'Bureau 112, sous fenêtre',obj:'Goulotte décrochée, à refixer',time:'45 min',mat:[],photos:[]}]}];return p}
+
+/* ---------- démarrage ---------- */
+(async()=>{
+  try{IDX=(await get('index'))||[]}catch(e){IDX=[]}
+  if(IDX.length){let c=null;try{c=await get('cur')}catch(e){}const id=IDX.some(x=>x.id===c)?c:IDX[0].id;try{P=await get('proj:'+id)}catch(e){}}
+  if(!P)P=demo();migrate(P);await saveNow();render();
+  const cu=n=>window.claude&&window.claude.use?window.claude.use(n).catch(()=>null):Promise.resolve(null);
+  cu('downloads').then(d=>{DL=d});
+  cu('dictation').then(d=>{if(!d)return;DIC=d;$$('[data-mic]').forEach(b=>b.classList.remove('hide'));
+    d.onPartial(({text})=>{if(micT)$('#pt-'+micT).textContent=text});
+    d.onFinal(({text})=>{if(!micT||!text)return;const ta=$('#'+micT);ta.value=(ta.value?ta.value.replace(/\s*$/,' '):'')+text.trim();ta.dispatchEvent(new Event('input'));$('#pt-'+micT).textContent=''});
+    d.onState(({state})=>{if(state!=='listening'){if(micT)$('#pt-'+micT).textContent='';micT=null}micBtns()})});
+})();
+}
+</script>
+</body></html>
